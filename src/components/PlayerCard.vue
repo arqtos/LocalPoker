@@ -70,7 +70,7 @@ function onSelectPlayer() {
           </div>
         </div>
         <span>{{ props.player.chips }} Chips</span>
-        <span>Current Bet: {{ props.player.currentBet }}</span>
+        <span v-if="!props.player.isBankrupt">Current Bet: {{ props.player.currentBet }}</span>
       </div>
 
       <div class="flex flex-col items-end justify-start pointer-events-none">

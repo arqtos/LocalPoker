@@ -12,12 +12,17 @@ function getNextActivePlayer(
   currentPlayer: PlayerModel,
   skipPlayersChange: boolean,
 ): [PlayerModel, number] {
+  if (players.every(p => p.hasFolded || p.isBankrupt || p.isInLimbo))
+    return [currentPlayer, 0]
+
   let i: number = 0
   let player: PlayerModel
   do {
     const nextIndex = (startPoint + i) % players.length
     player = players[nextIndex]!
-    if (player == currentPlayer && skipPlayersChange) return [player, i]
+
+    if (player == currentPlayer && skipPlayersChange) 
+      return [player, i]
 
     i++
   } while (player.hasFolded || player.isBankrupt || player.isInLimbo)
@@ -142,6 +147,10 @@ export const usePokerStore = defineStore('poker', {
       const playerIndex = this.players.findIndex((p) => p.id == id)
       if (this.players[playerIndex]) this.players[playerIndex].name = name
     },
+    updatePlayer(player: PlayerModel) {
+      const playerIndex = this.players.findIndex((p) => p.id == player.id)
+      if (this.players[playerIndex]) this.players[playerIndex] = player
+    },
     deletePlayer(id: number) {
       const playerIndex = this.players.findIndex((p) => p.id == id)
       if (this.players[playerIndex]) this.players.splice(playerIndex, 1)
@@ -198,19 +207,20 @@ export const usePokerStore = defineStore('poker', {
         this.pot += betSum
       }
 
-      this.betRound++
-      if (this.betRound >= rounds.length - 1 || this.activePlayerCount <= 1) {
+      if ((this.betRound + 1) >= rounds.length - 1 || this.activePlayerCount <= 1) {
+        this.betRound = rounds.length - 1
         this.elligibleShowdownPlayers = this.activePlayers.concat(this.playersInLimboWithoutSidepot)
         this.isShowdown = true
         return
       }
+      this.betRound++
 
       this.roundEndPlayer = this.currentPlayer
     },
     fold() {
       this.currentPlayer.hasFolded = true
 
-      if (this.activePlayerCount <= 1 && this.players.every((p) => !p.isInLimbo)) this.endRound()
+      if (this.activePlayerCount <= 1 && this.players.every(p => !p.isInLimbo)) this.endRound()
       else if (this.nextIsEndPlayer()) this.nextBetRound()
       else this.internalRound++
     },

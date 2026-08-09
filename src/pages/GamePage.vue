@@ -32,11 +32,12 @@ const resetGame = () => {
 
 <template>
   <div class="w-dvw md:w-4/5 mx-auto">
-    <div class="fixed right-5 top-5">
+    <div class="fixed left-5 top-5">
       <Button icon-only severity="danger" rounded variant="outlined" @click="resetGame()"
         ><Refresh
       /></Button>
     </div>
+
     <ConfirmDialog group="dialog" />
 
     <SetupView v-if="store.isSetup" />

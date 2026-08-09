@@ -4,9 +4,9 @@ import PlayerCard from '@/components/PlayerCard.vue'
 import RoundConfirmationDialog from '@/components/RoundConfirmationDialog.vue'
 import type { PlayerModel } from '@/models/PlayerModel'
 import { usePokerStore } from '@/stores/poker'
-import { ExclamationTriangle } from '@primeicons/vue'
+import { Cog, ExclamationTriangle } from '@primeicons/vue'
 import { useMediaQuery } from '@vueuse/core'
-import { Button, ConfirmPopup, Dialog, Drawer, InputNumber, Slider, Toast, useConfirm, useDialog, useToast } from 'primevue'
+import { Button, ConfirmPopup, Dialog, Drawer, InputNumber, InputText, Label, Select, Slider, Toast, ToggleSwitch, useConfirm, useDialog, useToast } from 'primevue'
 import { computed, ref, watch } from 'vue'
 
 const store = usePokerStore()
@@ -24,10 +24,43 @@ watch(
 
 const isRoundConfirmationDialogVisible = ref(true)
 watch([() => store.betRound, () => store.round], ([newBetRound, newRound]) => {
-  console.log(newBetRound)
   if (newBetRound != undefined && newBetRound >= 4) return
   isRoundConfirmationDialogVisible.value = true
 })
+
+const adminSettingsVisible = ref(false)
+const selectedAdminPlayer = ref<number>(0)
+const formPlayer = ref<PlayerModel>(store.players[0] ?? {
+  id: 0,
+  name: "",
+  chips: 0,
+  hasFolded: false,
+  isBankrupt: false,
+  isInLimbo: false,
+  currentBet: 0
+})
+
+function onPlayerSelectUpdated() {
+  let player: PlayerModel | undefined;
+  if (selectedAdminPlayer.value && store.players[selectedAdminPlayer.value])
+    player = store.players[selectedAdminPlayer.value]
+
+  if (player)
+    formPlayer.value = {
+      id: player.id,
+      name: player.name,
+      chips: player.chips,
+      hasFolded: player.hasFolded,
+      isBankrupt: player.isBankrupt,
+      isInLimbo: player.isInLimbo,
+      currentBet: player.currentBet
+    }
+}
+
+function onUpdatePlayer() {
+  store.updatePlayer(formPlayer.value)
+  adminSettingsVisible.value = false
+}
 
 const selectedPlayers = ref<PlayerModel[]>([])
 
@@ -54,7 +87,7 @@ const confirmFold = (event: any) => {
   confirm.require({
     group: 'popup',
     target: event.currentTarget,
-    message: 'Are you sure you want to proceed?',
+    message: 'Confirm action',
     icon: ExclamationTriangle,
     rejectProps: {
       label: 'Cancel',
@@ -79,7 +112,7 @@ const confirmCall = (event: any) => {
   confirm.require({
     group: 'popup',
     target: event.currentTarget,
-    message: 'Are you sure you want to proceed?',
+    message: 'Confirm action',
     icon: ExclamationTriangle,
     rejectProps: {
       label: 'Cancel',
@@ -91,6 +124,31 @@ const confirmCall = (event: any) => {
     },
     accept: () => {
       store.call()
+    },
+  });
+};
+
+const confirmAllIn = (event: any) => {
+  if ((store.highestBet - store.currentPlayer.currentBet) == 0) {
+    store.call()
+    return
+  }
+
+  confirm.require({
+    group: 'popup',
+    target: event.currentTarget,
+    message: 'Confirm action',
+    icon: ExclamationTriangle,
+    rejectProps: {
+      label: 'Cancel',
+      severity: 'secondary',
+      outlined: true,
+    },
+    acceptProps: {
+      label: 'All In',
+    },
+    accept: () => {
+      store.allIn()
     },
   });
 };
@@ -106,6 +164,12 @@ const confirmCall = (event: any) => {
       :bet-round-index="store.betRound"
       :round="(store.round + 1).toString()"
     />
+
+    <div class="fixed right-5 top-5">
+      <Button icon-only rounded variant="outlined" @click="adminSettingsVisible = true"
+        ><Cog
+      /></Button>
+    </div>
 
     <span class="text-3xl">{{ store.betRoundName }} Round</span>
 
@@ -186,17 +250,48 @@ const confirmCall = (event: any) => {
         @click="raiseVisible = true"
         >{{ store.highestBet <= store.bigBlind ? 'Bet' : 'Raise' }}</Button
       >
-      <Button v-else class="w-20 md:w-40 h-15 font-bold" @click="store.allIn()">All In</Button>
+      <Button v-else class="w-20 md:w-40 h-15 font-bold" @click="confirmAllIn($event)">All In</Button>
     </div>
     <Button v-else class="w-20 md:w-40 h-15 font-bold" @click="onSelectWinner()"
       >Select Winner</Button
     >
 
+    <Dialog header="Edit player" v-model:visible="adminSettingsVisible" modal dismissable-mask>
+      <div class="mb-8">
+        <p class="text-sm text-slate-300 mt-0 mb-0">Warning: Changes on players can affect the state of the game</p>
+      </div>
+
+      <div class="flex flex-col gap-6">
+        <Select v-model="selectedAdminPlayer" :default-value="0" @update:modelValue="onPlayerSelectUpdated()" :options="store.players" option-label="name" option-value="id" placeholder="Select a player" class="w-full" />
+
+        <div class="mx-auto flex flex-col gap-3">
+          <div class="flex flex-row gap-3 w-full max-w-xs">
+            <Label for="name-input">Name</Label>
+            <InputText id="name-input" v-model="formPlayer.name" class="ms-auto"  />
+          </div>
+          <div class="flex flex-row gap-3 w-full max-w-xs">
+            <Label for="chips-input">Chips</Label>
+            <InputNumber id="chips-input" v-model="formPlayer.chips" class="ms-auto" />
+          </div>
+          <div class="flex flex-row gap-3 w-full max-w-xs">
+            <Label for="hasFolded-switch">Has Folded</Label>
+            <ToggleSwitch id="hasFolded-switch" v-model="formPlayer.hasFolded" class="ms-auto" />
+          </div>
+          <div class="flex flex-row gap-3 w-full max-w-xs">
+            <Label for="isBankrupt-switch">Is Bankrupt</Label>
+            <ToggleSwitch id="isBankrupt-switch" v-model="formPlayer.isBankrupt" class="ms-auto" />
+          </div>
+        </div>
+
+        <Button severity="primary" @click="onUpdatePlayer()">Change</Button>
+      </div>
+    </Dialog>
+
     <component
       :is="Modal.Root"
       header="Set your raise"
       v-model:visible="raiseVisible"
-      :position="isDesktop ? 'center' : 'bottom'"
+      :position="isDesktop ? 'center' : 'top'"
       modal
       dismissableMask
       style="height: auto"
