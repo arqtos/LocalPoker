@@ -50,6 +50,7 @@ export const usePokerStore = defineStore('poker', {
     highestBet: 0,
     betStep: 0,
     splitPotRemainder: 0,
+    pauseBigBlind: false,
   }),
   getters: {
     playerCount(): number {
@@ -129,6 +130,12 @@ export const usePokerStore = defineStore('poker', {
     mustAllIn(): boolean {
       return this.currentPlayer.chips <= this.highestBet - this.currentPlayer.currentBet
     },
+    canAllIn(): boolean {
+      return this.currentPlayer.chips < this.minBet
+    },
+    isFirstBet(): boolean {
+      return this.minBet <= this.bigBlind;
+    }
   },
   actions: {
     addPlayer() {
@@ -238,11 +245,18 @@ export const usePokerStore = defineStore('poker', {
     raise(amount: number) {
       const neededBet = this.highestBet - this.currentPlayer.currentBet
 
-      this.currentPlayer.chips -= amount
-      this.currentPlayer.currentBet += amount
+      if (this.isFirstBet) {
+        this.currentPlayer.chips -= amount - this.currentPlayer.currentBet
+        this.currentPlayer.currentBet = amount
 
-      this.highestBet += amount - neededBet
+        this.highestBet = amount
+      } else {
+        this.currentPlayer.chips -= amount
+        this.currentPlayer.currentBet += amount
 
+        this.highestBet += amount - neededBet
+      }
+      
       if (this.currentPlayer.chips == 0) this.currentPlayer.isInLimbo = true
 
       this.roundEndPlayer = this.currentPlayer
@@ -292,8 +306,13 @@ export const usePokerStore = defineStore('poker', {
       }
     },
     endRound() {
+      let currentBets = 0
+      this.players.forEach(player => {
+        currentBets += player.currentBet
+      })
+
       if (this.activePlayerCount == 1 && this.activePlayers[0])
-        this.activePlayers[0].chips += this.pot
+        this.activePlayers[0].chips += this.pot + currentBets
 
       this.players.forEach((player) => {
         if (player.chips == 0) {
@@ -323,7 +342,7 @@ export const usePokerStore = defineStore('poker', {
 
       this.round++
 
-      if (this.currentDealer.id == this.activePlayers.sort((a, b) => a.id - b.id)[0]!.id) {
+      if (!this.pauseBigBlind && this.currentDealer.id == this.activePlayers.sort((a, b) => a.id - b.id)[0]!.id) {
         this.bigBlind *= 2
         // if (this.currentDealer.id == 0)
         //   this.blindStep++;

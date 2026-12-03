@@ -4,14 +4,13 @@ import PlayerCard from '@/components/PlayerCard.vue'
 import RoundConfirmationDialog from '@/components/RoundConfirmationDialog.vue'
 import type { PlayerModel } from '@/models/PlayerModel'
 import { usePokerStore } from '@/stores/poker'
-import { Cog, ExclamationTriangle } from '@primeicons/vue'
+import { Cog } from '@primeicons/vue'
 import { useMediaQuery } from '@vueuse/core'
-import { Button, ConfirmPopup, Dialog, Drawer, InputNumber, InputText, Label, Select, Slider, Toast, ToggleSwitch, useConfirm, useDialog, useToast } from 'primevue'
+import { Button, ConfirmPopup, Dialog, Drawer, InputNumber, InputText, Label, Select, Slider, Toast, ToggleSwitch, useToast, RadioButton, Divider } from 'primevue'
 import { computed, ref, watch } from 'vue'
 
 const store = usePokerStore()
 const toast = useToast()
-const confirm = useConfirm()
 
 const raiseVisible = ref(false)
 const raiseValue = ref(store.minBet)
@@ -83,74 +82,66 @@ function onSelectWinner() {
   }
 }
 
-const confirmFold = (event: any) => {
-  confirm.require({
-    group: 'popup',
-    target: event.currentTarget,
-    message: 'Confirm action',
-    icon: ExclamationTriangle,
-    rejectProps: {
-      label: 'Cancel',
-      severity: 'secondary',
-      outlined: true
-    },
-    acceptProps: {
-      label: 'Fold'
-    },
-    accept: () => {
-      store.fold()
-    },
-});
-};
-
-const confirmCall = (event: any) => {
-  if ((store.highestBet - store.currentPlayer.currentBet) == 0) {
-    store.call()
-    return
+const selectedAction = ref();
+watch(
+  () => store.currentPlayer,
+  () => {
+    selectedAction.value = null;
+  },
+)
+const actions = computed(() => [
+  {
+    id: 'fold',
+    name: 'Fold',
+    isVisible: true,
+    bgColor: 'bg-mauve-900',
+    activeBgColor: 'bg-mauve-800'
+  },
+  {
+    id: 'call',
+    name: (store.highestBet - store.currentPlayer.currentBet) == 0 ? 'Check' : 'Call',
+    isVisible: !store.mustAllIn,
+    bgColor: 'bg-mist-900',
+    activeBgColor: 'bg-mist-800'
+  },
+  {
+    id: 'raise',
+    name: store.isFirstBet ? 'Bet' : 'Raise',
+    isVisible: !store.mustAllIn && !store.canAllIn,
+    bgColor: 'bg-olive-900',
+    activeBgColor: 'bg-olive-800',
+    description: raiseValue,
+    onClick: () => { raiseVisible.value = true }
+  },
+  {
+    id: 'allIn',
+    name: 'All In',
+    isVisible: store.mustAllIn || store.canAllIn,
+    bgColor: 'bg-gray-900',
+    activeBgColor: 'bg-gray-800'
   }
+])
 
-  confirm.require({
-    group: 'popup',
-    target: event.currentTarget,
-    message: 'Confirm action',
-    icon: ExclamationTriangle,
-    rejectProps: {
-      label: 'Cancel',
-      severity: 'secondary',
-      outlined: true
-    },
-    acceptProps: {
-      label: 'Call',
-    },
-    accept: () => {
-      store.call()
-    },
-  });
-};
+const submitAction = () => {
+  if (selectedAction.value == null || selectedAction.value == '')
+    return;
 
-const confirmAllIn = (event: any) => {
-  if ((store.highestBet - store.currentPlayer.currentBet) == 0) {
-    store.call()
-    return
+  switch(selectedAction.value) {
+    case 'fold':
+      store.fold();
+      break;
+    case 'call':
+      store.call();
+      break;
+    case 'raise':
+      store.raise(raiseValue.value);
+      break;
+    case 'allIn':
+      store.highestBet - store.currentPlayer.currentBet == 0 
+        ? store.call() 
+        : store.allIn()
+      break;
   }
-
-  confirm.require({
-    group: 'popup',
-    target: event.currentTarget,
-    message: 'Confirm action',
-    icon: ExclamationTriangle,
-    rejectProps: {
-      label: 'Cancel',
-      severity: 'secondary',
-      outlined: true,
-    },
-    acceptProps: {
-      label: 'All In',
-    },
-    accept: () => {
-      store.allIn()
-    },
-  });
 };
 </script>
 
@@ -239,22 +230,66 @@ const confirmAllIn = (event: any) => {
       </div>
     </div>
 
-    <div v-if="!store.isShowdown" class="flex flex-row gap-5 md:gap-10">
-      <Button class="w-20 md:w-40 h-15" @click="confirmFold($event)">Fold</Button>
-      <Button v-if="!store.mustAllIn" class="w-20 md:w-40 h-15 font-bold" @click="confirmCall($event)"
-        >{{ (store.highestBet - store.currentPlayer.currentBet) == 0 ? 'Check' : 'Call' }}</Button
-      >
-      <Button
-        v-if="!store.mustAllIn"
-        class="w-20 md:w-40 h-15 font-bold"
-        @click="raiseVisible = true"
-        >{{ store.highestBet <= store.bigBlind ? 'Bet' : 'Raise' }}</Button
-      >
-      <Button v-else class="w-20 md:w-40 h-15 font-bold" @click="confirmAllIn($event)">All In</Button>
+    <div v-if="!store.isShowdown" class="flex flex-col gap-5 md:gap-8">
+      <div class="flex flex-row gap-5">
+        <label
+          v-for="action in actions"
+          @click="action.onClick"
+          :key="action.id"
+          :for="'action-' + action.id"
+          :class="'flex flex-col items-center justify-center w-40 h-25 rounded-lg border hover:bg-surface-100 dark:hover:bg-surface-800 transition-colors cursor-pointer select-none ' + 
+                  (selectedAction === action.id ? 'border-white/50 ' + action.activeBgColor: 'border-white/10 ' + action.bgColor) +
+                  (!action.isVisible ? ' hidden' : '')"
+        >
+          <span class="font-semibold text-xl">{{ action.name }}</span>
+          <span v-if="action.description != null" class="font-medium text-white/70">{{ action.description }}</span>
+          <RadioButton v-model="selectedAction" :inputId="'action-' + action.id" name="action" :value="action.id" class="hidden!" />
+        </label>
+      </div>
+
+      <Button @click="submitAction" class="w-20 md:w-50 h-13 mx-auto font-bold" :disabled="selectedAction == null">
+        Confirm
+      </Button>
     </div>
+
     <Button v-else class="w-20 md:w-40 h-15 font-bold" @click="onSelectWinner()"
       >Select Winner</Button
     >
+
+    <component
+      :is="Modal.Root"
+      header="Set your raise"
+      v-model:visible="raiseVisible"
+      :position="isDesktop ? 'center' : 'top'"
+      modal
+      dismissableMask
+      style="height: auto"
+    >
+      <div class="w-full mx-auto p-3">
+        <InputNumber v-model="raiseValue" :showButtons="false" fluid class="mb-4" />
+
+        <div class="flex flex-row items-center justify-between gap-4">
+          {{ store.minBet }}
+          <Slider
+            v-model="raiseValue"
+            class="w-full"
+            :min="store.minBet"
+            :max="store.currentPlayer.chips"
+            :step="store.bigBlind * 2 > store.currentPlayer.chips ? 0 : store.bigBlind"
+          />
+          {{ store.currentPlayer.chips }}
+        </div>
+        
+        <Button
+          class="w-full mt-4"
+          @click="((raiseVisible = false))"
+          :disabled="raiseValue < store.minBet || raiseValue > store.currentPlayer.chips"
+        >
+          {{ store.highestBet <= store.bigBlind ? 'Bet' : 'Raise' }}
+        </Button>
+
+      </div>
+    </component>
 
     <Dialog header="Edit player" v-model:visible="adminSettingsVisible" modal dismissable-mask>
       <div class="mb-8">
@@ -284,39 +319,17 @@ const confirmAllIn = (event: any) => {
         </div>
 
         <Button severity="primary" @click="onUpdatePlayer()">Change</Button>
+
+        <Divider />
+
+        <div class="mx-auto flex flex-col gap-3">
+          <div class="flex flex-row gap-3 w-full max-w-xs">
+            <Label for="pauseBigBlind-switch">Pause Big Blind</Label>
+            <ToggleSwitch id="pauseBigBlind-switch" v-model="store.pauseBigBlind" class="ms-auto" />
+          </div>
+        </div>
       </div>
     </Dialog>
 
-    <component
-      :is="Modal.Root"
-      header="Set your raise"
-      v-model:visible="raiseVisible"
-      :position="isDesktop ? 'center' : 'top'"
-      modal
-      dismissableMask
-      style="height: auto"
-    >
-      <div class="w-full mx-auto p-3">
-        <InputNumber v-model="raiseValue" :showButtons="false" fluid class="mb-4" />
-        <div class="flex flex-row items-center justify-between gap-4">
-          {{ store.minBet }}
-          <Slider
-            v-model="raiseValue"
-            class="w-full"
-            :min="store.minBet"
-            :max="store.currentPlayer.chips"
-            :step="store.bigBlind"
-          />
-          {{ store.currentPlayer.chips }}
-        </div>
-        <Button
-          class="w-full mt-4"
-          @click="(store.raise(raiseValue), (raiseVisible = false))"
-          :disabled="raiseValue < store.minBet || raiseValue > store.currentPlayer.chips"
-        >
-          {{ store.highestBet <= store.bigBlind ? 'Bet' : 'Raise' }}
-        </Button>
-      </div>
-    </component>
   </div>
 </template>
